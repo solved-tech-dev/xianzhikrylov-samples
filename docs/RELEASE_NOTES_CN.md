@@ -1,24 +1,22 @@
-# XianzhiKrylov 26.48
+XianzhiKrylov 26.51
+NVIDIA GPU、海光 DCU·平台更新
 
-## 新增特性
+新增特性
 
-- **NVIDIA CUDA** 新增原生 BSR3 FGMRES＋块 ILU(0) L0，支持 FP64 和零初值。
-- **海光 HIP** 新增 JSON v2 支持，可配置求解器、预条件器和适用的 Level，并按需启用原系统真实残差检查。
-- **平台与兼容性** 保持现有 C API、ABI 和 JSON v1 配置兼容。
-- **Samples** 新增 JSON v2 转 v1 工具，可将等价的 FP64 配置转换为 XianzhiKrylov 26.44 和 26.45 可读取的 JSON v1。
+· 支持调用用户自己的外部预条件器。新增xianzhikrylov_set_preconditioner，可在FGMRES、FCG求解过程中调用油藏CPR、外部AMG等自定义预条件，也支持在JSON中按物理量分块或内外层嵌套组合预条件。
 
-## 改进性能
+· 简化配置与矩阵输入：支持直接传入JSON配置字符串；支持BSR矩阵直接使用32位int行列索引，未传入对角块位置时由库在结构分析阶段自动查找并缓存复用；新增xianzhikrylov_matrix_sort_rows用于在求解前对CSR、BSR矩阵每行列号排序。
 
-- **NVIDIA CUDA** 降低大规模 CSR GMRES＋Jacobi 的显存占用并缩短求解时间，修复部分矩阵上 CSR BiCGStab 和 GMRES 搭配 ILU(0) L0 的性能回退。修复大规模块 ILU(0) 的索引溢出，以及块 FGMRES 在工作区分配失败后可能发生的异常访问。
-- **海光 HIP** 提升单卡混合精度 CG、Double Double FGMRES、采用 LinglongAMG 预条件的迭代求解，以及 3×3 块 Jacobi 预条件 BiCGStab 的效率。缩短复数多右端项 FGMRES＋ILU(0) 的预条件准备时间。
+· BSR2/3/4/5新增：BiCGStab和重启GMRES可搭配块ILU(0)或块Jacobi，CG可搭配块IC(0)、块Jacobi或点Jacobi，FCG可搭配块Jacobi或外部预条件器。
 
----
+· 支持通过xianzhikrylov_set_stream绑定用户自己的CUDA流并在xianzhikrylov_execute中发起异步求解；支持通过JSON中的"solver.max_wall_seconds"设置单次求解超时时间，通过xianzhikrylov_request_cancel从其他线程中途停止求解，通过xianzhikrylov_set_progress_callback在迭代过程中实时获取残差进度，以及通过xianzhikrylov_get_solve_info查询迭代步数与各阶段耗时。
 
-# XianzhiKrylov 26.46 CUDA 更新说明
+· 新增单精度及混合精度模式，可通过JSON中的"solver.precision"选择：NVIDIA平台支持"auto"自动判断是否启用混精预条件、"precond_float"启用单精预条件、"float"启用全程单精求解；海光平台支持"float"全程单精求解，以及BSR的"precond_float"单精预条件。
 
-- 新增 JSON v2：按求解器、预条件器和 Level 选择配置，继续兼容 JSON v1。
-- 常规 FP64 配置省略相对容差时使用 1e-6；显式容差保持不变。
-- 优化部分 CG、FCG、BiCG、DILU、MSR 和 IC0 路线的执行开销，并整合 SDK 数据准备及ILU(0)预条件优化。性能收益取决于矩阵与执行环境。
-- 修复 CG＋Jacobi 分阶段分析时可能误报数值失败的问题，保持公开 API/ABI 兼容。
-- 中英文手册新增 CUDA 版本及 SM/PTX 编译目标表、分阶段数据更新说明。
-- 独立 Samples 提供 JSON v2、v1 迁移配置，以及 CG＋Jacobi 的右端、系数和结构更新示例。
+改进性能
+
+· 提升CSR搭配ILU(0)及BSR3、BSR4搭配块ILU(0)的数值准备和求解性能，降低显存占用。
+
+· 优化CG、BiCGStab、GMRES和FGMRES的求解性能。
+
+· 提升多右端项实数与复数方程组批量求解以及搭配外部预条件器时的求解性能。

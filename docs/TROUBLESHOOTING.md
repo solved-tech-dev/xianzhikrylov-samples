@@ -1,7 +1,8 @@
 # Troubleshooting
 
 The complete API and configuration reference is in
-[XianzhiKrylov_Manual_26.48_EN.pdf](XianzhiKrylov_Manual_26.48_EN.pdf).
+[XianzhiKrylov_Manual_26.51_EN.pdf](XianzhiKrylov_Manual_26.51_EN.pdf)
+([中文手册](XianzhiKrylov_Manual_26.51_CN.pdf)).
 
 ## Does the package work on this machine?
 
@@ -149,6 +150,38 @@ make clean
 make
 ```
 
-## Staged calls in 26.46
+## Staged calls and data updates
 
-For staged calls, pass NULL vectors during analysis and numeric preparation. After changing coefficients call NUMERIC_PREPARE; after changing sparsity call ANALYSIS then NUMERIC_PREPARE. Recreate descriptors if dimensions, addresses or layouts change. See sample 37 for executable code.
+For staged calls, pass `NULL` vectors during `ANALYSIS` and `NUMERIC_PREPARE`.
+After changing only `b`, call `SOLVE`. After changing matrix values with
+unchanged sparsity, call `NUMERIC_PREPARE` then `SOLVE`. After changing
+sparsity, repeat `ANALYSIS` and `NUMERIC_PREPARE` (and recreate descriptors if
+dimensions, addresses, or layouts change). See
+[`37_cg_jacobi_staged`](../37_cg_jacobi_staged/README.md).
+
+## `execute` returns 12 (`XIANZHIKRYLOV_CALLBACK_ERROR`)
+
+An external preconditioner callback registered via
+`xianzhikrylov_set_preconditioner()` returned an unexpected status code. Both
+`prepare` and `apply` **must return `XIANZHIKRYLOV_SUCCESS` (0)** on valid
+completion — never pass through an inner solver's `XIANZHIKRYLOV_CONVERGED` (1).
+Call `xianzhikrylov_print_info(handle)` to inspect the original callback return
+code. See [`38_external_preconditioner`](../38_external_preconditioner/README.md).
+
+## `execute` returns 5 (`XIANZHIKRYLOV_UNSUPPORTED`) with external preconditioner
+
+- In 26.51, legacy internal `dlopen` via `"extended_solver": {"provider": "linglongamg", ...}`
+  is disabled. Register callbacks via `xianzhikrylov_set_preconditioner()` instead.
+- When pairing an external preconditioner with `bicgstab`, `gmres`, `cg` (`pcg`),
+  `gcr`, or slots `1..7`, use the JSON object form
+  `"preconditioner": {"type": "external", "slot": 0}` rather than the string
+  shorthand `"external"` (which targets slot 0 for `fgmres` and `fcg` only).
+
+## `execute` returns 13 (`TIMEOUT`) or 14 (`CANCELLED`)
+
+- `13` (`XIANZHIKRYLOV_TIMEOUT`): the solve exceeded `"solver.max_wall_seconds"`.
+  Increase or omit the timeout, or inspect convergence behavior.
+- `14` (`XIANZHIKRYLOV_CANCELLED`): the solve was stopped cooperatively by
+  `xianzhikrylov_request_cancel()` or a non-zero return from
+  `xianzhikrylov_set_progress_callback()`. See
+  [`41_stream_async_and_control`](../41_stream_async_and_control/README.md).

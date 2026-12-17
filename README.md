@@ -3,88 +3,28 @@
 ## Overview
 
 XianzhiKrylov solves sparse linear systems with GPU Krylov methods. Packages
-from different GPU vendors use the same C API. This repository provides
-independent C samples that load a matrix and right-hand side, select a method
-with `config.json`, create matrix and vector objects, execute `Ax=b`, and
-verify the original-system residual.
-
-The samples cover common iterative methods, preconditioners, sparse matrix
-formats, and several data precisions.
+from different GPU vendors (NVIDIA CUDA, Hygon DCU HIP, and others) use the
+same C API. This repository provides independent C11 samples that build with
+plain `gcc` and GNU Make — no `nvcc` or `hipcc` is required.
 
 You can download library packages and licenses from
 <https://store.solved-tech.com/>.
 
-## JSON configuration
+## Recommended Starting Templates (Common Use Cases)
 
-New FP64 configurations use `schema_version: 2`: select `solver.method`,
-`solver.preconditioner`, and an optional `solver.level`. Existing v1 files remain
-compatible. ILU0 offers multiple Levels. L0 favors preconditioner accuracy
-and L1 favors speed. All Levels use the configured convergence tolerance.
-For CSR, supported FGMRES/GMRES/BiCGStab/GCR ILU0 pairs default to Level 2.
-BiCG ILU0 uses Level 0. ParILU is a separate preconditioner. The relative
-tolerance defaults to `1e-6` when omitted. Most samples keep explicit
-validation tolerances. Sample 37 demonstrates the omitted default.
+If you are integrating XianzhiKrylov 26.51 into your application, start by
+copying one of these templates:
 
-### Converting JSON configurations for CUDA 26.44 or 26.45
-
-The CUDA 26.44 and 26.45 SDKs read JSON v1. Convert a supported FP64
-configuration with Python 3 and select the installed library version.
-
-```bash
-python3 tools/convert_json_v2_to_v1.py 26_bsr4_fgmres_ilu0/config.json \
-  --target 26.44 -o bsr4-v1.json
-make -C 26_bsr4_fgmres_ilu0 run CONFIG_FILE=../bsr4-v1.json \
-  LIBRARY_ROOT=/path/to/extracted-26.44-package
-```
-
-Pass `--matrix-format` when the input uses an automatic format and
-`--block-size` when a BSR or MSR configuration omits its block size.
-The converter preserves the supported solver and preconditioner settings,
-including the effective ILU(0) Level. It reports settings for which the target
-library has no equivalent, such as BSR3.
-
-## Repository Layout
-
-```text
-xianzhikrylov-samples/
-├── README.md
-├── Makefile                    # Build or clean every sample
-├── common.mk                   # Shared build, link, run, and clean rules
-│
-├── common/
-│   └── sample_common.h         # Helper code shared by multiple samples
-│
-├── libraries/
-│   ├── README.md               # Library package and license layout
-│   └── <package-name>/
-│       ├── include/
-│       ├── lib/
-│       └── ...
-│
-├── matrices/
-│   ├── README.md               # Matrix file descriptions
-│   ├── PATTERN_FORMAT.md       # Sparse pattern format
-│   ├── transport_1m.csrpat
-│   └── ...
-│
-├── docs/
-│   ├── XianzhiKrylov_Manual_26.48_CN.pdf
-│   │                           # Chinese product manual
-│   ├── XianzhiKrylov_Manual_26.48_EN.pdf
-│   │                           # English product manual
-│   ├── RELEASE_NOTES_CN.md      # Chinese release notes
-│   ├── RELEASE_NOTES_EN.md      # English release notes
-│   └── TROUBLESHOOTING.md      # Common build and runtime problems
-│
-├── 01_cg/
-│   ├── sample.c
-│   ├── config.json
-│   ├── Makefile
-│   └── README.md
-├── 02_bicg/
-│   └── ...
-└── ...
-```
+| Scenario | Recommended Sample | Key APIs / JSON Features |
+| --- | --- | --- |
+| General nonsymmetric CSR solve | [17_fgmres_ilu0](17_fgmres_ilu0/README.md) | `FGMRES` + `ILU(0)`, host CSR `int32` |
+| External preconditioner (**LinglongAMG** / **CPR**) | [38_external_preconditioner](38_external_preconditioner/README.md) | `xianzhikrylov_set_preconditioner()`, `{"type": "external", "slot": 0}` (`BiCGStab` / `FGMRES`), optional `-DUSE_LINGLONGAMG` |
+| **BSR3** (32-bit `int`, auto diagonal) & standalone PC apply | [39_standalone_preconditioner_apply](39_standalone_preconditioner_apply/README.md) | `BSR3` `INDEX_I32` without `diagonal_positions`, `PHASE_APPLY_PRECONDITIONER` |
+| GPU device-resident arrays & unsorted CSR rows | [40_device_sort_and_zero_copy](40_device_sort_and_zero_copy/README.md) | `XIANZHIKRYLOV_DEVICE` zero-copy solve, GPU `xianzhikrylov_matrix_sort_rows()` |
+| Inline JSON, custom stream async, progress/cancel & telemetry | [41_stream_async_and_control](41_stream_async_and_control/README.md) | `XIANZHIKRYLOV_CONFIG_JSON`, `set_stream`, `PHASE_ASYNC`/`PHASE_WAIT`, `get_solve_info`, `request_cancel` |
+| Coupled multi-physics `field_split` & single precision | [42_field_split_and_precision](42_field_split_and_precision/README.md) | `field_split`, `xianzhikrylov_set_field_map()`, `"solver.precision": "float"` |
+| Multiple RHS & factor reuse | [36_multiple_rhs_reuse](36_multiple_rhs_reuse/README.md) | `xianzhikrylov_multiple_vector_create()`, staged `SOLVE` reuse |
+| Staged RHS / coefficient / sparsity updates | [37_cg_jacobi_staged](37_cg_jacobi_staged/README.md) | `ANALYSIS` -> `NUMERIC_PREPARE` -> `SOLVE` update rules |
 
 ## Quick Start
 
@@ -93,7 +33,7 @@ xianzhikrylov-samples/
 - a downloaded XianzhiKrylov package and its license;
 - a Linux machine supported by the selected package;
 - the GPU and the toolkit/runtime required by the selected package;
-- a C compiler and GNU Make.
+- a C compiler (`gcc`) and GNU Make.
 
 Check the system C library before choosing a package:
 
@@ -102,30 +42,14 @@ getconf GNU_LIBC_VERSION
 ```
 
 The package name states its minimum glibc version. Packages with a `compat/`
-directory also include a compatible C runtime. The sample `make run`
-commands use that runtime automatically when the host glibc is older than the
-library requirement.
-
-For a custom executable, start the process through the package runner:
-
-```bash
-./libraries/<package-name>/compat/run ./your-program
-```
-
-For an MPI application, start every application rank through the runner:
-
-```bash
-mpiexec -n N ./libraries/<package-name>/compat/run ./your-program
-```
-
-The runner selects the compatibility runtime before the program starts. It
-cannot replace glibc inside a Python, JVM, MPI rank, or other process that has
-already started.
+directory also include a compatible C runtime, which `make run` uses
+automatically when the host glibc is older than the library requirement.
 
 ### Library Package and License
 
-Download a package and license from
-<https://store.solved-tech.com/>. Extract the package into `libraries/`:
+Download a package and license from <https://store.solved-tech.com/>. Extract
+the package into `libraries/` (or point `LIBRARY_ROOT` to an existing
+extracted directory):
 
 ```text
 libraries/
@@ -135,32 +59,19 @@ libraries/
     └── ...
 ```
 
-With the CUDA 26.48 SDK, place your downloaded license in one of these locations:
+With XianzhiKrylov 26.51, place your downloaded `.key` license in one of these
+locations:
 
-- `~/.solved-tech/xianzhikrylov/*.key` for your own account.
-- `/etc/solved-tech/xianzhikrylov/*.key` for a system-wide installation managed by an administrator.
-- `license.key` or `licenses/*.key` in the extracted SDK root for compatibility.
+- `~/.solved-tech/xianzhikrylov/*.key` (recommended per-user installation, keep the downloaded filename);
+- `/etc/solved-tech/xianzhikrylov/*.key` (system-wide installation by administrator);
+- `license.key` or `licenses/*.key` in the extracted SDK root (compatibility).
 
-For a per-user installation, replace `YOUR_LICENSE.key` with the actual file and run:
+Per-user installation example:
 
 ```bash
 install -d -m 700 "$HOME/.solved-tech/xianzhikrylov"
 install -m 600 YOUR_LICENSE.key "$HOME/.solved-tech/xianzhikrylov/YOUR_LICENSE.key"
 ```
-
-For older SDKs, use the package-local installation described in the manual
-shipped with your package.
-
-`common.mk` automatically uses the package containing:
-
-```text
-libraries/*/include/XianzhiKrylovAPI.h
-```
-
-Load the vendor toolkit before running a sample. For example, use the
-environment setup supplied with the package's stated toolkit version. The
-sample runner adds the package library and any bundled compatibility runtime
-to the process automatically.
 
 ### Build and Run
 
@@ -170,19 +81,11 @@ make -C 17_fgmres_ilu0
 make -C 17_fgmres_ilu0 run
 ```
 
-If several packages are installed, select one explicitly:
+If the package is extracted outside `libraries/`:
 
 ```bash
-make -C 17_fgmres_ilu0 LIBRARY_ROOT=/path/to/package
-make -C 17_fgmres_ilu0 run LIBRARY_ROOT=/path/to/package
-```
-
-Each sample also supports these commands from its own directory:
-
-```bash
-make
-make run
-make clean
+make -C 38_external_preconditioner LIBRARY_ROOT=/path/to/XianzhiKrylov
+make -C 38_external_preconditioner run LIBRARY_ROOT=/path/to/XianzhiKrylov
 ```
 
 Build or clean every sample from the repository root:
@@ -192,11 +95,71 @@ make
 make clean
 ```
 
-## Samples
+## JSON Configuration
 
-### Samples List
+New configurations use `schema_version: 2`: select `solver.method`,
+`solver.preconditioner`, and optional fields such as `solver.level`,
+`solver.precision` (`double`, `auto`, `precond_float`, `float`),
+`solver.max_wall_seconds`, and `solver.verify_true_residual`. Existing
+`schema_version: 1` files remain compatible.
 
-| Sample name | Method | Matrix format | Precision |
+- **ILU(0) Levels**: `L0` favors preconditioner accuracy, `L1`/`L2` favor GPU
+  parallel speed. For CSR (`fgmres`, `gmres`, `bicgstab`, `gcr`) and BSR2/3/4/5
+  with `ilu0`, omitting `solver.level` defaults to `L2` (CSR `bicg` supports
+  `L0` only).
+- **Default tolerance**: omitting `solver.relative_tolerance` defaults to `1e-6`.
+- **External & composed preconditioners**: use
+  `"preconditioner": {"type": "external", "slot": 0}` for external callbacks
+  registered via `xianzhikrylov_set_preconditioner()`,
+  `"type": "field_split"` for coupled physical fields, or `"type": "krylov"`
+  for nested inner-outer preconditioning.
+
+### Converting JSON configurations for CUDA 26.44 or 26.45
+
+The older CUDA 26.44 and 26.45 SDKs read JSON v1. Convert a supported FP64 v2
+configuration with Python 3:
+
+```bash
+python3 tools/convert_json_v2_to_v1.py 26_bsr4_fgmres_ilu0/config.json \
+  --target 26.44 -o bsr4-v1.json
+make -C 26_bsr4_fgmres_ilu0 run CONFIG_FILE=../bsr4-v1.json \
+  LIBRARY_ROOT=/path/to/extracted-26.44-package
+```
+
+## Repository Layout
+
+```text
+xianzhikrylov-samples/
+├── README.md
+├── Makefile                             # Build or clean every sample
+├── common.mk                            # Shared build, link, run, and clean rules
+│
+├── common/
+│   └── sample_common.h                  # Shared I/O, verification, and C11 GPU runtime helpers
+│
+├── libraries/
+│   └── README.md                        # Library package and license placement
+│
+├── matrices/
+│   ├── README.md                        # Matrix file descriptions
+│   ├── PATTERN_FORMAT.md                # Sparse pattern format
+│   └── *.csrpat
+│
+├── docs/
+│   ├── XianzhiKrylov_Manual_26.51_CN.pdf # Chinese user manual (26.51)
+│   ├── XianzhiKrylov_Manual_26.51_EN.pdf # English user manual (26.51)
+│   ├── RELEASE_NOTES_CN.md              # Chinese release notes (26.51)
+│   ├── RELEASE_NOTES_EN.md              # English release notes (26.51)
+│   └── TROUBLESHOOTING.md               # Common build and runtime problems
+│
+├── 01_cg/ .. 37_cg_jacobi_staged/       # Classic format, method, precision, multi-RHS & staged samples
+└── 38_external_preconditioner/ .. 42_field_split_and_precision/
+                                         # 26.51 integration templates
+```
+
+## Complete Samples List
+
+| Sample name | Method / Feature | Matrix format | Precision |
 | --- | --- | --- | --- |
 | [01_cg](01_cg/README.md) | cg | CSR | FP64 |
 | [02_bicg](02_bicg/README.md) | bicg | CSR | FP64 |
@@ -233,35 +196,33 @@ make clean
 | [33_float_fgmres_jacobi](33_float_fgmres_jacobi/README.md) | fgmres / jacobi | CSR | FP32* |
 | [34_float_complex_fgmres](34_float_complex_fgmres/README.md) | fgmres | CSR | complex FP32* |
 | [35_dd_fgmres](35_dd_fgmres/README.md) | fgmres | CSR | Double-Double* |
-| [36_multiple_rhs_reuse](36_multiple_rhs_reuse/README.md) | fgmres / ilu0 | CSR | FP64 |
-| [37_cg_jacobi_staged](37_cg_jacobi_staged/README.md) | cg / jacobi, staged updates | CSR | FP64 |
+| [36_multiple_rhs_reuse](36_multiple_rhs_reuse/README.md) | fgmres / ilu0 (3 RHS + reuse) | CSR | FP64 |
+| [37_cg_jacobi_staged](37_cg_jacobi_staged/README.md) | cg / jacobi (staged updates) | CSR | FP64 |
+| [38_external_preconditioner](38_external_preconditioner/README.md) | bicgstab / fgmres + external PC callback (LinglongAMG template) | CSR | FP64 |
+| [39_standalone_preconditioner_apply](39_standalone_preconditioner_apply/README.md) | `PHASE_APPLY_PRECONDITIONER` + `BSR3` `int32` auto-diagonal | BSR3 | FP64 |
+| [40_device_sort_and_zero_copy](40_device_sort_and_zero_copy/README.md) | `XIANZHIKRYLOV_DEVICE` zero-copy + GPU `matrix_sort_rows` | CSR (GPU) | FP64 |
+| [41_stream_async_and_control](41_stream_async_and_control/README.md) | `CONFIG_JSON`, `set_stream`, `PHASE_ASYNC`/`WAIT`, `get_solve_info`, cancel | CSR | FP64 / auto |
+| [42_field_split_and_precision](42_field_split_and_precision/README.md) | `field_split` (`interleaved` & `set_field_map`) + `precision="float"` | CSR | FP64 / float |
 
-*FP32 uses `float`; FP64 uses `double`. Complex numbers have a real
-and an imaginary part. Double-Double uses high and low `double` arrays.
+*FP32 uses `float`; FP64 uses `double`. Complex numbers have a real and an
+imaginary part. Double-Double uses high and low `double` arrays.
 
-### Sample Input
+## Documentation & Release Notes
 
-The files in `matrices/` contain sparse patterns and fixed generation settings.
-Each sample creates deterministic matrix values and a right-hand side, passes
-host A, b, and x to `xianzhikrylov_execute()`, then uses
-the original system for an independent residual check. The library writes the
-final solution directly to the host x object.
-
-Most samples use `XIANZHIKRYLOV_PHASE_ALL` for one complete solve.
-`36_multiple_rhs_reuse` calls the three phases separately and reuses preparation
-for new right-hand sides.
-
-`config.json` selects the method, preconditioner, tolerances, and precision-
-specific method.
-
-See [matrices/README.md](matrices/README.md) and
-[matrices/PATTERN_FORMAT.md](matrices/PATTERN_FORMAT.md) for details.
+- User Manuals (26.51): [Chinese PDF](docs/XianzhiKrylov_Manual_26.51_CN.pdf) |
+  [English PDF](docs/XianzhiKrylov_Manual_26.51_EN.pdf) |
+  [Online Chinese Manual](https://solved-tech.com/resources/xianzhikrylov-user-manual.pdf)
+- Release Notes (26.51): [Chinese](docs/RELEASE_NOTES_CN.md) |
+  [English](docs/RELEASE_NOTES_EN.md)
+- Matrix Data: [matrices/README.md](matrices/README.md) |
+  [matrices/PATTERN_FORMAT.md](matrices/PATTERN_FORMAT.md)
+- Troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 
 ## Output and Verification
 
 A successful solve prints status, iteration count, method information,
-residual, RHS norm, and preparation/solve timing. The program computes the
-original-system residual independently.
+residual, RHS norm, and preparation/solve timing. Each sample computes the
+original-system residual independently:
 
 ```text
 XianzhiKrylov status=1 converged=1 iterations=<n> method=<method> residual=<r> rhs_norm=<b> relative_residual=<ratio> prepare_solve_seconds=<time>
@@ -269,32 +230,6 @@ analysis_seconds=<time> numeric_prepare_seconds=<time> solve_seconds=<time>
 Independent residual RHS 1: relative_l2=<value> absmax=<value> PASS
 ```
 
-API status `1` means the solver reported convergence. Numerical correctness
-requires the independent residual to satisfy the documented tolerance. `PASS`
-and exit code `0` indicate that both checks succeeded.
-
-See the [English manual](docs/XianzhiKrylov_Manual_26.48_EN.pdf) or
-[Chinese manual](docs/XianzhiKrylov_Manual_26.48_CN.pdf) for installation,
-the C functions, matrix and vector arrays, configuration, and result checks.
-The current Chinese manual is also available from the [official resource center](https://solved-tech.com/resources/xianzhikrylov-user-manual.pdf).
-For XianzhiKrylov 26.46, see the archived [English](docs/XianzhiKrylov_Manual_26.46_EN.pdf) or [Chinese](docs/XianzhiKrylov_Manual_26.46_CN.pdf) edition.
-
-## Troubleshooting
-
-Common checks:
-
-- missing header or library: make sure the selected package is under
-  `libraries/<package-name>/`, or set `LIBRARY_ROOT`;
-- license error: check the [license placement](#library-package-and-license) and the key for your package and GPU;
-- missing input: use this Git checkout or pass an explicit matrix path;
-- environment: use the package built for the target GPU and its
-  required toolkit/runtime;
-- missing indirect runtime library: set `GPU_RUNTIME_LIB_DIR`;
-- no convergence: inspect `config.json`, the method support table, and the
-  independent residual.
-
-See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for detailed steps.
-
-## Version 26.46
-
-See [migration and configuration guidance](docs/MIGRATION_26_46.md). [37_cg_jacobi_staged](37_cg_jacobi_staged/README.md) demonstrates staged CG/Jacobi and RHS, coefficient and sparsity updates.
+API status `1` (`XIANZHIKRYLOV_CONVERGED`) means the solver reported
+convergence. `PASS` and exit code `0` confirm that the independent residual
+check also passed.

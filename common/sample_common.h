@@ -2,6 +2,7 @@
 #define XIANZHIKRYLOV_SAMPLE_COMMON_H
 
 #include "XianzhiKrylovAPI.h"
+#include <dlfcn.h>
 #include <errno.h>
 #include <float.h>
 #include <math.h>
@@ -805,6 +806,107 @@ static inline int xk_verify(const xk_matrix *a, const xk_solution *x,
         }
     }
     return all;
+}
+
+/* Lightweight vendor-neutral CUDA/HIP runtime loader for pure-C11 samples.
+ * In your own .cu/.hip code, call cudaMalloc/cudaStreamCreate (or hip*) directly. */
+typedef struct {
+    void *lib;
+    int (*set_device)(int);
+    int (*gpu_malloc)(void **, size_t);
+    int (*gpu_free)(void *);
+    int (*gpu_memcpy)(void *, const void *, size_t, int);
+    int (*gpu_memset)(void *, int, size_t);
+    int (*stream_create)(void **);
+    int (*stream_destroy)(void *);
+    int (*stream_sync)(void *);
+    const char *backend;
+} xk_gpu_rt;
+
+static inline int xk_gpu_rt_bind(xk_gpu_rt *rt, void *h, int hip)
+{
+    void *s_dev = dlsym(h, hip ? "hipSetDevice" : "cudaSetDevice");
+    void *s_mal = dlsym(h, hip ? "hipMalloc" : "cudaMalloc");
+    void *s_fre = dlsym(h, hip ? "hipFree" : "cudaFree");
+    void *s_cpy = dlsym(h, hip ? "hipMemcpy" : "cudaMemcpy");
+    void *s_set = dlsym(h, hip ? "hipMemset" : "cudaMemset");
+    void *s_scr = dlsym(h, hip ? "hipStreamCreate" : "cudaStreamCreate");
+    void *s_sde = dlsym(h, hip ? "hipStreamDestroy" : "cudaStreamDestroy");
+    void *s_ssy = dlsym(h, hip ? "hipStreamSynchronize" : "cudaStreamSynchronize");
+    if (!s_dev || !s_mal || !s_fre || !s_cpy || !s_set || !s_scr || !s_sde || !s_ssy)
+        return 0;
+    memcpy(&rt->set_device, &s_dev, sizeof(s_dev));
+    memcpy(&rt->gpu_malloc, &s_mal, sizeof(s_mal));
+    memcpy(&rt->gpu_free, &s_fre, sizeof(s_fre));
+    memcpy(&rt->gpu_memcpy, &s_cpy, sizeof(s_cpy));
+    memcpy(&rt->gpu_memset, &s_set, sizeof(s_set));
+    memcpy(&rt->stream_create, &s_scr, sizeof(s_scr));
+    memcpy(&rt->stream_destroy, &s_sde, sizeof(s_sde));
+    memcpy(&rt->stream_sync, &s_ssy, sizeof(s_ssy));
+    rt->backend = hip ? "HIP" : "CUDA";
+    return 1;
+}
+
+static inline int xk_gpu_rt_init(xk_gpu_rt *rt, int device_id)
+{
+    static const char *const cuda_libs[] = {
+        "libcudart.so", "libcudart.so.13", "libcudart.so.12", NULL
+    };
+    static const char *const hip_libs[] = {
+        "libamdhip64.so", "libamdhip64.so.6", "libamdhip64.so.5", NULL
+    };
+    void *self;
+    int i;
+    if (!rt) return 0;
+    memset(rt, 0, sizeof(*rt));
+    self = dlopen(NULL, RTLD_LAZY);
+    if (self) {
+        if (xk_gpu_rt_bind(rt, self, 0) || xk_gpu_rt_bind(rt, self, 1)) {
+            dlclose(self);
+            return rt->set_device(device_id) == 0;
+        }
+        dlclose(self);
+    }
+    for (i = 0; cuda_libs[i]; ++i) {
+        void *h = dlopen(cuda_libs[i], RTLD_LAZY);
+        if (h) {
+            if (xk_gpu_rt_bind(rt, h, 0)) {
+                rt->lib = h;
+                return rt->set_device(device_id) == 0;
+            }
+            dlclose(h);
+        }
+    }
+    for (i = 0; hip_libs[i]; ++i) {
+        void *h = dlopen(hip_libs[i], RTLD_LAZY);
+        if (h) {
+            if (xk_gpu_rt_bind(rt, h, 1)) {
+                rt->lib = h;
+                return rt->set_device(device_id) == 0;
+            }
+            dlclose(h);
+        }
+    }
+    fprintf(stderr, "Cannot resolve CUDA or HIP runtime symbols via dlopen\n");
+    return 0;
+}
+
+static inline void xk_gpu_rt_close(xk_gpu_rt *rt)
+{
+    if (!rt) return;
+    if (rt->lib) dlclose(rt->lib);
+    memset(rt, 0, sizeof(*rt));
+}
+
+/* HostToDevice=1, DeviceToHost=2 in both CUDA and HIP runtime APIs. */
+static inline int xk_gpu_h2d(const xk_gpu_rt *rt, void *dst, const void *src, size_t bytes)
+{
+    return rt && rt->gpu_memcpy(dst, src, bytes, 1) == 0;
+}
+
+static inline int xk_gpu_d2h(const xk_gpu_rt *rt, void *dst, const void *src, size_t bytes)
+{
+    return rt && rt->gpu_memcpy(dst, src, bytes, 2) == 0;
 }
 
 #endif

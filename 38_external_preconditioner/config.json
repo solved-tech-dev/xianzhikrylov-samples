@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "matrix_format": "csr",
+  "block_size": 1,
+  "solver": {
+    "method": "bicgstab",
+    "preconditioner": {
+      "type": "external",
+      "slot": 0
+    },
+    "max_iterations": 500,
+    "relative_tolerance": 1e-8,
+    "initial_guess": "zero",
+    "verify_true_residual": true
+  }
+}

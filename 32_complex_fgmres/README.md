@@ -13,7 +13,7 @@ sides: [36_multiple_rhs_reuse](../36_multiple_rhs_reuse/README.md).
 
 ## Build and Run
 
-Download a compatible package and license from [Solved Tech](https://store.solved-tech.com/). Put the extracted package under `libraries/<package-name>/` and keep its `license.key` in that directory.
+Download a compatible package and license from [Solved Tech](https://store.solved-tech.com/). Put the extracted package under `libraries/<package-name>/` and install its `.key` license in `~/.solved-tech/xianzhikrylov/` (or keep `license.key` in the package directory).
 
 ```bash
 make
@@ -43,4 +43,4 @@ The program prints API status, convergence status, iteration count, method infor
 `PASS` and exit code `0` mean that the maximum absolute residual
 component is less than `1e-8`.
 
-See the [repository overview](../README.md), [product manual](../docs/XianzhiKrylov_Manual_26.48_EN.pdf), and [troubleshooting guide](../docs/TROUBLESHOOTING.md).
+See the [repository overview](../README.md), [product manual](../docs/XianzhiKrylov_Manual_26.51_EN.pdf), and [troubleshooting guide](../docs/TROUBLESHOOTING.md).

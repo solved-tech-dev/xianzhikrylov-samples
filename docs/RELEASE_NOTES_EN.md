@@ -1,24 +1,17 @@
-# XianzhiKrylov 26.48
+# XianzhiKrylov 26.51 Release Notes
+
+NVIDIA GPU / Hygon DCU
 
 ## New features
 
-- **NVIDIA CUDA** Adds native BSR3 FGMRES with block ILU(0) at Level 0 for FP64 and a zero initial guess.
-- **Hygon HIP** Adds JSON v2 support for selecting the solver, preconditioner, and applicable Level, with optional true-residual verification for the original system.
-- **Platform and compatibility** Preserves compatibility with the existing C API, ABI, and JSON v1 configurations.
-- **Samples** Adds a JSON v2-to-v1 tool that converts equivalent FP64 configurations to JSON v1 for XianzhiKrylov 26.44 and 26.45.
+- **User-defined external preconditioners**: added `xianzhikrylov_set_preconditioner` so FGMRES and FCG (as well as BiCGStab, GMRES, CG, and GCR via object form `{"type": "external", "slot": 0}`) can invoke custom preconditioners such as reservoir CPR or external AMG, and added JSON-configured field-split (`field_split`) and nested inner-outer (`krylov`) preconditioner composition.
+- **Simplified configuration and matrix input**: support passing inline JSON configuration strings directly (`XIANZHIKRYLOV_CONFIG_JSON`); support 32-bit `int` row and column indices for BSR matrices with automatic diagonal block discovery and caching during structure analysis when `diagonal_positions` is omitted; added `xianzhikrylov_matrix_sort_rows` to sort column indices in each CSR or BSR row before solving.
+- **New native BSR2/3/4/5 routes**: BiCGStab and restarted GMRES with block ILU(0) or block Jacobi; CG with block IC(0), block Jacobi, or point Jacobi; and FCG with block Jacobi or external preconditioners.
+- **Stream binding, asynchronous execution, and runtime control**: bind a caller-owned CUDA/HIP stream via `xianzhikrylov_set_stream` and launch asynchronous execution in `xianzhikrylov_execute`; configure per-solve wall-clock timeout via `"solver.max_wall_seconds"`; cancel an in-flight solve from another thread via `xianzhikrylov_request_cancel`; observe residual progress during iteration via `xianzhikrylov_set_progress_callback`; and query iteration counts and per-phase timings via `xianzhikrylov_get_solve_info`.
+- **Single-precision and mixed-precision modes**: selectable via `"solver.precision"` in JSON. On NVIDIA GPUs: `"auto"` (automatic mixed-precision preconditioner selection), `"precond_float"` (single-precision preconditioner with automatic FP64 fallback), and `"float"` (full single-precision solve). On Hygon DCUs: `"float"` (full single-precision solve) and BSR `"precond_float"` (single-precision preconditioner).
 
 ## Performance improvements
 
-- **NVIDIA CUDA** Reduces memory use and solve time for large CSR GMRES with Jacobi. Fixes performance regressions for selected matrices using CSR BiCGStab or GMRES with ILU(0) Level 0. Fixes index overflow in large block ILU(0) and invalid memory access when block FGMRES workspace allocation fails.
-- **Hygon HIP** Improves single-GPU mixed-precision CG, double-double FGMRES, LinglongAMG-preconditioned solves, and BiCGStab with 3×3 block Jacobi. Reduces preconditioner setup time for complex FGMRES with ILU(0) and multiple right-hand sides.
-
----
-
-# XianzhiKrylov 26.46 CUDA release notes
-
-- Add JSON v2 for solver, preconditioner and Level selection; retain JSON v1 compatibility.
-- Default omitted ordinary FP64 relative tolerance to 1e-6; preserve explicit tolerances.
-- Reduce overhead in selected CG, FCG, BiCG, DILU, MSR and IC0 routes, incorporating SDK staging and ILU(0) preconditioner improvements. Performance depends on the matrix and execution environment.
-- Fix premature numerical failure during staged CG/Jacobi analysis; preserve the public API and ABI.
-- Update bilingual manuals with CUDA versions, SM/PTX compilation targets and staged data-update guidance.
-- Provide independent Samples with JSON v2, v1 migration configurations and staged CG/Jacobi updates for RHS, coefficients and sparsity.
+- Improved numeric preparation and solve performance for CSR with ILU(0) and BSR3/BSR4 with block ILU(0), while reducing GPU memory footprint.
+- Optimized solve performance for CG, BiCGStab, GMRES, and FGMRES.
+- Improved solve performance for batched real and complex multi-RHS systems and solves using external preconditioners.
