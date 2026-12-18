@@ -183,5 +183,4 @@ code. See [`38_external_preconditioner`](../38_external_preconditioner/README.md
   Increase or omit the timeout, or inspect convergence behavior.
 - `14` (`XIANZHIKRYLOV_CANCELLED`): the solve was stopped cooperatively by
   `xianzhikrylov_request_cancel()` or a non-zero return from
-  `xianzhikrylov_set_progress_callback()`. See
-  [`41_stream_async_and_control`](../41_stream_async_and_control/README.md).
+  `xianzhikrylov_set_progress_callback()`.

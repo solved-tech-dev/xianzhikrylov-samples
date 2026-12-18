@@ -20,9 +20,6 @@ copying one of these templates:
 | General nonsymmetric CSR solve | [17_fgmres_ilu0](17_fgmres_ilu0/README.md) | `FGMRES` + `ILU(0)`, host CSR `int32` |
 | External preconditioner (**LinglongAMG** / **CPR**) | [38_external_preconditioner](38_external_preconditioner/README.md) | `xianzhikrylov_set_preconditioner()`, `{"type": "external", "slot": 0}` (`BiCGStab` / `FGMRES`), optional `-DUSE_LINGLONGAMG` |
 | **BSR3** (32-bit `int`, auto diagonal) & standalone PC apply | [39_standalone_preconditioner_apply](39_standalone_preconditioner_apply/README.md) | `BSR3` `INDEX_I32` without `diagonal_positions`, `PHASE_APPLY_PRECONDITIONER` |
-| GPU device-resident arrays & unsorted CSR rows | [40_device_sort_and_zero_copy](40_device_sort_and_zero_copy/README.md) | `XIANZHIKRYLOV_DEVICE` zero-copy solve, GPU `xianzhikrylov_matrix_sort_rows()` |
-| Inline JSON, custom stream async, progress/cancel & telemetry | [41_stream_async_and_control](41_stream_async_and_control/README.md) | `XIANZHIKRYLOV_CONFIG_JSON`, `set_stream`, `PHASE_ASYNC`/`PHASE_WAIT`, `get_solve_info`, `request_cancel` |
-| Coupled multi-physics `field_split` & single precision | [42_field_split_and_precision](42_field_split_and_precision/README.md) | `field_split`, `xianzhikrylov_set_field_map()`, `"solver.precision": "float"` |
 | Multiple RHS & factor reuse | [36_multiple_rhs_reuse](36_multiple_rhs_reuse/README.md) | `xianzhikrylov_multiple_vector_create()`, staged `SOLVE` reuse |
 | Staged RHS / coefficient / sparsity updates | [37_cg_jacobi_staged](37_cg_jacobi_staged/README.md) | `ANALYSIS` -> `NUMERIC_PREPARE` -> `SOLVE` update rules |
 
@@ -153,7 +150,7 @@ xianzhikrylov-samples/
 │   └── TROUBLESHOOTING.md               # Common build and runtime problems
 │
 ├── 01_cg/ .. 37_cg_jacobi_staged/       # Classic format, method, precision, multi-RHS & staged samples
-└── 38_external_preconditioner/ .. 42_field_split_and_precision/
+└── 38_external_preconditioner/ .. 39_standalone_preconditioner_apply/
                                          # 26.51 integration templates
 ```
 
@@ -200,9 +197,6 @@ xianzhikrylov-samples/
 | [37_cg_jacobi_staged](37_cg_jacobi_staged/README.md) | cg / jacobi (staged updates) | CSR | FP64 |
 | [38_external_preconditioner](38_external_preconditioner/README.md) | bicgstab / fgmres + external PC callback (LinglongAMG template) | CSR | FP64 |
 | [39_standalone_preconditioner_apply](39_standalone_preconditioner_apply/README.md) | `PHASE_APPLY_PRECONDITIONER` + `BSR3` `int32` auto-diagonal | BSR3 | FP64 |
-| [40_device_sort_and_zero_copy](40_device_sort_and_zero_copy/README.md) | `XIANZHIKRYLOV_DEVICE` zero-copy + GPU `matrix_sort_rows` | CSR (GPU) | FP64 |
-| [41_stream_async_and_control](41_stream_async_and_control/README.md) | `CONFIG_JSON`, `set_stream`, `PHASE_ASYNC`/`WAIT`, `get_solve_info`, cancel | CSR | FP64 / auto |
-| [42_field_split_and_precision](42_field_split_and_precision/README.md) | `field_split` (`interleaved` & `set_field_map`) + `precision="float"` | CSR | FP64 / float |
 
 *FP32 uses `float`; FP64 uses `double`. Complex numbers have a real and an
 imaginary part. Double-Double uses high and low `double` arrays.
